@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ぷるぷるスライムバトル</title>
+<meta name="claude:search" content="隣り合うスライムを入れ替えて3つ以上そろえて消す、連鎖ありのマッチ3パズルバトル。4つでしましま、5つ以上でスキルスライムができ、特殊同士を重ねるとミックス発動。敵の近くで消すと大ダメージ。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fdf6e3;--card:#fff;--text:#3b2f2f;--sub:#8a7a6a;--line:#e6d9c0;--hp:#ef4444;--en:#a855f7;--sk:#f59e0b;
+--c0:#4ea1ff;--c1:#ff6b6b;--c2:#4cd08a;--c3:#ffcf3f;--c4:#b57bff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a24;--card:#2a2634;--text:#f3eefc;--sub:#a79fb8;--line:#3d3750}}
+:root[data-theme="dark"]{--bg:#1d1a24;--card:#2a2634;--text:#f3eefc;--sub:#a79fb8;--line:#3d3750}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Maru Gothic ProN","Yu Gothic",system-ui,sans-serif;display:flex;justify-content:center;user-select:none;-webkit-user-select:none}
+#app{width:100%;max-width:440px;padding:12px}
+h1{font-size:18px;margin:4px 0 10px;text-align:center}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar>i{display:block;height:100%;transition:width .3s}
+#enemy{text-align:center;font-size:44px;line-height:1.1;margin:2px 0}
+#enemy.hit{animation:shake .25s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#board{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:5px;touch-action:none}
+.cell{aspect-ratio:1;position:relative;cursor:pointer}
+.cell.zone{background:rgba(168,85,247,.13);border-radius:8px}.cell.sel{outline:3px solid var(--text);border-radius:10px}
+.sl{position:absolute;inset:7%;border-radius:50% 50% 42% 42%;background:var(--col);box-shadow:inset 0 -5px 0 rgba(0,0,0,.18),inset 0 4px 0 rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-weight:bold;color:#fff;font-size:20px;text-shadow:0 1px 2px rgba(0,0,0,.6);transition:transform .2s,opacity .2s;pointer-events:none}
+.sl.n::before,.sl.n::after{content:"";position:absolute;top:38%;width:14%;height:20%;border-radius:50%;background:#222;box-shadow:inset 1px 1px 0 #fff}
+.sl.n::before{left:28%}.sl.n::after{right:28%}
+.sl.sp{outline:3px solid #fff;animation:pulse .8s infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+.pop .sl{transform:scale(0);opacity:0}
+.bad{animation:shake .2s}
+#msg{text-align:center;min-height:22px;font-size:14px;font-weight:bold;margin:8px 0}
+#skill{width:100%;font:inherit;font-weight:bold;border:0;border-radius:10px;padding:10px;color:#fff;background:var(--sk);cursor:pointer}
+#skill:disabled{opacity:.45;cursor:default}
+#over{display:none;text-align:center}
+button.go{font:inherit;font-weight:bold;background:#ff8a3d;color:#fff;border:0;border-radius:10px;padding:10px 22px;margin-top:6px;cursor:pointer}
+.small{font-size:12px;color:var(--sub);text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>ぷるぷるスライムバトル</h1>
+<div class="panel">
+<div id="enemy">👾</div>
+<div class="row"><span id="ename"></span><span id="ehp"></span></div>
+<div class="bar"><i id="ebar" style="background:var(--en)"></i></div>
+<div class="row" style="margin-top:6px"><span>あなた HP <b id="php"></b></span><span>敵の攻撃まで <b id="cd"></b> 手</span></div>
+<div class="bar"><i id="pbar" style="background:var(--hp)"></i></div>
+</div>
+<div id="board"></div>
+<div id="msg"></div>
+<div class="panel"><div class="row"><b>パーティ</b><span style="color:var(--sub)">★を消すとスキル発動</span></div><div id="party" style="display:flex;justify-content:space-around;font-size:11px;text-align:center"></div></div>
+<div id="over" class="panel"><div id="ovtxt"></div><button class="go" id="retry">もういちど</button></div>
+<div class="small">隣とスワイプで入れ替え、3つ以上で消える。<b>紫色のゾーン(上2段)</b>で消すと敵に大ダメージ。<br>4つ=しましま(横にそろえると縦攻撃、縦にそろえると横攻撃) / 5つ以上=スキル★。<br>特殊は<b>ダブルタップ</b>か隣と入れ替えで発動。特殊どうしを重ねるとミックス!<br>スコア <b id="score">0</b> / ベスト <b id="best">0</b></div>
+</div>
+<script>
+const W=7,H=8,N=5,FACES=["👾","👹","🐉","👻","🦇","💀","😈"],SYM={h:"↔",v:"↕",k:"★"};
+const SK=["大波","火炎","いやし","時止め","ばくれつ"],NM=["ブルー","レッド","グリーン","イエロー","パープル"];
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let g,stage,ehp,emax,php,cd,score=0,best=0,lock,sel=null,lastTap=0;
+const rnd=()=>({t:Math.floor(Math.random()*N),s:null});
+function newBoard(){do{g=Array.from({length:H},()=>Array.from({length:W},rnd))}while(findRuns().length||!hasMove())}
+function init(){stage=1;php=100;score=0;lock=false;sel=null;$("over").style.display="none";newBoard();setEnemy();
+  $("party").innerHTML=SK.map((n,i)=>'<div><div style="width:26px;height:22px;margin:0 auto 2px;border-radius:50% 50% 42% 42%;background:var(--c'+i+')"></div>'+NM[i]+'<br>'+n+'</div>').join("");
+  render();ui("スライムを入れ替えよう!")}
+function setEnemy(){emax=ehp=300+stage*80;cd=5;$("enemy").textContent=FACES[(stage-1)%FACES.length]}
+function render(){
+  const b=$("board");b.innerHTML="";
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    const o=g[r][c],e=document.createElement("div");
+    e.className="cell"+(r<2?" zone":"");e.dataset.r=r;e.dataset.c=c;
+    e.innerHTML='<div class="sl '+(o.s?"sp":"n")+'" style="--col:var(--c'+o.t+')">'+(o.s?SYM[o.s]:"")+'</div>';
+    b.appendChild(e);
+  }
+}
+const el=(r,c)=>$("board").children[r*W+c];
+function ui(m){
+  $("ename").textContent="ステージ "+stage;
+  $("ehp").textContent=Math.max(0,ehp)+" / "+emax;
+  $("ebar").style.width=Math.max(0,ehp)/emax*100+"%";
+  $("php").textContent=Math.max(0,php);$("pbar").style.width=Math.max(0,php)+"%";
+  $("cd").textContent=cd;$("score").textContent=score;$("best").textContent=best;
+  if(m!==undefined)$("msg").textContent=m;
+}
+function findRuns(){
+  const runs=[];
+  for(let r=0;r<H;r++){let c=0;while(c<W){let j=c;while(j+1<W&&g[r][j+1].t===g[r][c].t)j++;
+    if(j-c>=2){const cells=[];for(let k=c;k<=j;k++)cells.push([r,k]);runs.push({cells,dir:"h",t:g[r][c].t})}c=j+1}}
+  for(let c=0;c<W;c++){let r=0;while(r<H){let j=r;while(j+1<H&&g[j+1][c].t===g[r][c].t)j++;
+    if(j-r>=2){const cells=[];for(let k=r;k<=j;k++)cells.push([k,c]);runs.push({cells,dir:"v",t:g[r][c].t})}r=j+1}}
+  return runs;
+}
+function hasMove(){
+  if(g.some(row=>row.some(p=>p.s)))return true;
+  const sw=(a,b,c,d)=>{const t=g[a][b];g[a][b]=g[c][d];g[c][d]=t};
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++)for(const [dr,dc] of [[0,1],[1,0]]){
+    const y=r+dr,x=c+dc;if(y>=H||x>=W)continue;
+    sw(r,c,y,x);const ok=findRuns().length>0;sw(r,c,y,x);if(ok)return true}
+  return false;
+}
+// fx: {keys:[cells to clear first], dmg}
+async function cascade(swapCells,fx){
+  let combo=0;
+  while(true){
+    const runs=findRuns(),clear=new Map(),creates=new Map(),E={dmg:0,heal:0,delay:0};
+    if(fx){fx.keys.forEach(k=>clear.set(k,[k/W|0,k%W]));E.dmg+=fx.dmg||0;fx=null}
+    if(!runs.length&&!clear.size)break;
+    for(const run of runs){
+      run.cells.forEach(([y,x])=>clear.set(y*W+x,[y,x]));
+      if(run.cells.length>=4){
+        const sp=swapCells&&run.cells.find(([y,x])=>swapCells.some(([a,b])=>a===y&&b===x));
+        const [y,x]=sp||run.cells[run.cells.length>>1];
+        creates.set(y*W+x,{t:run.t,s:run.cells.length>=5?"k":(run.dir==="h"?"v":"h")});
+      }
+    }
+    swapCells=null;
+    const q=[...clear.keys()];
+    const add=(y,x)=>{if(y<0||x<0||y>=H||x>=W)return;const k=y*W+x;if(!clear.has(k)){clear.set(k,[y,x]);q.push(k)}};
+    const area=(y,x,rad)=>{for(let i=-rad;i<=rad;i++)for(let j=-rad;j<=rad;j++)add(y+i,x+j)};
+    while(q.length){const k=q.pop(),y=k/W|0,x=k%W,p=g[y][x];if(!p.s)continue;
+      if(p.s==="h"){for(let i=0;i<W;i++)add(y,i);E.dmg+=30}
+      else if(p.s==="v"){for(let i=0;i<H;i++)add(i,x);E.dmg+=30}
+      else switch(p.t){
+        case 0:area(y,x,2);E.dmg+=40;break;
+        case 1:for(let n=0;n<8;n++)add(Math.random()*H|0,Math.random()*W|0);E.dmg+=70;break;
+        case 2:area(y,x,1);E.heal+=20;E.dmg+=20;break;
+        case 3:for(let i=0;i<W;i++)add(y,i);E.delay+=2;E.dmg+=30;break;
+        case 4:area(y,x,1);E.dmg+=80;break;}}
+    creates.forEach((_,k)=>clear.delete(k));
+    combo++;
+    let d=0;clear.forEach(([y])=>d+=y<2?6:2);
+    d=Math.round(d*(1+(combo-1)*0.5)+E.dmg);
+    ehp-=d;score+=d*5;php=Math.min(100,php+E.heal);cd+=E.delay;
+    clear.forEach(([y,x])=>el(y,x).classList.add("pop"));
+    $("enemy").classList.remove("hit");void $("enemy").offsetWidth;$("enemy").classList.add("hit");
+    ui((combo>1?combo+"連鎖! ":"")+clear.size+"個消した! "+d+"ダメージ"+(E.heal?" 回復+"+E.heal:"")+(E.delay?" 敵の攻撃を遅らせた!":""));
+    await sleep(260);
+    clear.forEach(([y,x])=>g[y][x]=null);
+    creates.forEach((v,k)=>g[k/W|0][k%W]=v);
+    for(let x=0;x<W;x++){const col=[];for(let y=H-1;y>=0;y--)if(g[y][x])col.push(g[y][x]);
+      for(let y=H-1;y>=0;y--)g[y][x]=col[H-1-y]||rnd()}
+    render();await sleep(180);
+  }
+}
+async function endTurn(){
+  let msg;
+  if(ehp<=0){const pct=php/100,stars=pct>=.8?3:pct>=.5?2:1;
+    score+=Math.round(php*10*stage);php=Math.min(100,php+15);
+    msg="撃破! "+"★".repeat(stars)+"☆".repeat(3-stars)+" (残りHP "+Math.round(pct*100)+"%)";stage++;setEnemy()}
+  else{cd--;
+    if(cd<=0){const a=10+stage*3;php-=a;cd=5;msg="敵の反撃! -"+a;$("board").classList.add("bad");setTimeout(()=>$("board").classList.remove("bad"),250)}}
+  best=Math.max(best,score);
+  if(!hasMove()){newBoard();render();msg=(msg||"")+" シャッフル!"}
+  lock=false;ui(msg);
+  if(php<=0){lock=true;$("ovtxt").innerHTML="やられてしまった…<br>ステージ "+stage+" / スコア "+score;$("over").style.display="block"}
+}
+async function trySwap(a,b){
+  if(lock||php<=0)return;
+  const [r1,c1]=a,[r2,c2]=b,A=g[r1][c1],B=g[r2][c2];
+  g[r1][c1]=B;g[r2][c2]=A;
+  const sp=!!(A.s||B.s);
+  if(!sp&&!findRuns().length){
+    g[r1][c1]=A;g[r2][c2]=B;
+    [a,b].forEach(([r,c])=>{el(r,c).classList.add("bad");setTimeout(()=>el(r,c)&&el(r,c).classList.remove("bad"),220)});
+    return;
+  }
+  lock=true;sel=null;render();
+  let fx=null;
+  if(sp){
+    const keys=new Set();if(A.s)keys.add(r2*W+c2);if(B.s)keys.add(r1*W+c1);
+    let dmg=0;
+    if(A.s&&B.s){
+      const add=(y,x)=>{if(y>=0&&x>=0&&y<H&&x<W)keys.add(y*W+x)};
+      const st=p=>p.s==="h"||p.s==="v";
+      if(st(A)&&st(B)){for(let i=0;i<W;i++)add(r2,i);for(let i=0;i<H;i++)add(i,c2);dmg=50}
+      else if(st(A)!==st(B)){for(let d=-1;d<=1;d++){for(let i=0;i<W;i++)add(r2+d,i);for(let i=0;i<H;i++)add(i,c2+d)}dmg=60}
+      else if(A.t===B.t){for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(g[y][x].t===A.t&&!g[y][x].s)g[y][x]={t:A.t,s:"k"},keys.add(y*W+x);dmg=100}
+      else dmg=60;
+    }
+    fx={keys:[...keys],dmg};
+  }
+  await cascade([[r1,c1],[r2,c2]],fx);
+  await endTurn();
+}
+async function activate(r,c){
+  if(lock||php<=0||!g[r][c].s)return;
+  lock=true;sel=null;render();
+  await cascade(null,{keys:[r*W+c],dmg:0});await endTurn();
+}
+let st=null;
+const cellOf=e=>{const c=e.target.closest(".cell");return c?[+c.dataset.r,+c.dataset.c]:null};
+$("board").addEventListener("pointerdown",e=>{const p=cellOf(e);if(p)st={p,x:e.clientX,y:e.clientY,done:false}});
+$("board").addEventListener("pointermove",e=>{
+  if(!st||st.done||lock)return;
+  const dx=e.clientX-st.x,dy=e.clientY-st.y;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;
+  st.done=true;
+  const [r,c]=st.p,t=Math.abs(dx)>Math.abs(dy)?[r,c+Math.sign(dx)]:[r+Math.sign(dy),c];
+  if(t[0]>=0&&t[0]<H&&t[1]>=0&&t[1]<W)trySwap([r,c],t);
+});
+$("board").addEventListener("pointerup",e=>{
+  if(!st)return;const s=st;st=null;if(s.done||lock)return;
+  const [r,c]=s.p,now=Date.now();
+  if(g[r][c].s&&sel&&sel[0]===r&&sel[1]===c&&now-lastTap<500){activate(r,c);return}
+  lastTap=now;
+  if(sel&&Math.abs(sel[0]-r)+Math.abs(sel[1]-c)===1){const a=sel;sel=null;trySwap(a,[r,c])}
+  else{if(sel)el(sel[0],sel[1]).classList.remove("sel");sel=[r,c];el(r,c).classList.add("sel")}
+});
+$("retry").onclick=init;
+init();
+</script>
+</body>
+</html>
